@@ -1,0 +1,171 @@
+{
+  "dataset_mode": "real_used_ev_pack_certificates",
+  "sources": [
+    "used_ev_health_q4_2026_single_car.csv (3022 single-car certificates)",
+    "nasa_pcoe_clean_soh.csv (2539 valid rows)"
+  ],
+  "total_rows": 3022,
+  "pack_rows": 3022,
+  "pack_models": 95,
+  "benchmark_features": [
+    "mileage_km",
+    "sqrt_mileage_ksqrt",
+    "model_offset"
+  ],
+  "selected_benchmark_model": "LightGBM",
+  "selected_serving_model": "LightGBM",
+  "acceptance_criteria": {
+    "max_rmse_soh": 3.5,
+    "max_mae_soh": 3.0,
+    "min_r2": 0.25,
+    "min_skill_vs_naive_pct": 10.0,
+    "label": "field tolerance gate"
+  },
+  "stretch_criteria": {
+    "max_rmse_soh": 1.5,
+    "min_r2": 0.94,
+    "met": false,
+    "note": "Original proposal target. Not achieved on either real-data track."
+  },
+  "evaluation_note": "Real single-car certificates, shuffled 5-fold cross-validation by car. Vehicle-model offsets are computed from the training fold only. A stricter leave-model-out check is reported separately.",
+  "benchmarks": [
+    {
+      "model": "XGBoost",
+      "evaluation": "random_5fold",
+      "rmse_soh": 2.7835,
+      "mae_soh": 1.843,
+      "r2": 0.435,
+      "naive_baseline_rmse_soh": 3.7045,
+      "skill_vs_naive_pct": 24.9,
+      "meets_acceptance_gate": true
+    },
+    {
+      "model": "LightGBM",
+      "evaluation": "random_5fold",
+      "rmse_soh": 2.7774,
+      "mae_soh": 1.8323,
+      "r2": 0.4375,
+      "naive_baseline_rmse_soh": 3.7045,
+      "skill_vs_naive_pct": 25.0,
+      "meets_acceptance_gate": true
+    },
+    {
+      "model": "RandomForest",
+      "evaluation": "random_5fold",
+      "rmse_soh": 2.8103,
+      "mae_soh": 1.8565,
+      "r2": 0.4241,
+      "naive_baseline_rmse_soh": 3.7045,
+      "skill_vs_naive_pct": 24.1,
+      "meets_acceptance_gate": true
+    },
+    {
+      "model": "SVR_RBF",
+      "evaluation": "random_5fold",
+      "rmse_soh": 2.7934,
+      "mae_soh": 1.779,
+      "r2": 0.431,
+      "naive_baseline_rmse_soh": 3.7045,
+      "skill_vs_naive_pct": 24.6,
+      "meets_acceptance_gate": true
+    }
+  ],
+  "unseen_model_benchmark": {
+    "model": "LightGBM",
+    "evaluation": "group_5fold_unseen_vehicle_model",
+    "rmse_soh": 3.3819,
+    "mae_soh": 2.405,
+    "r2": 0.166,
+    "naive_baseline_rmse_soh": 3.7202,
+    "skill_vs_naive_pct": 9.1,
+    "note": "Vehicle-model offset is unavailable for unseen models (set to 0)."
+  },
+  "serving_model_validation": {
+    "basis": "real_data",
+    "real_data_validated_features": [
+      "mileage_km",
+      "vehicle_model"
+    ],
+    "unvalidated_features": [
+      "age_months",
+      "dc_fast_charge_ratio",
+      "avg_ambient_temp_c",
+      "avg_depth_of_discharge"
+    ],
+    "note": "Base SoH is learned from 3,022 real used-EV battery certificates (mileage + vehicle model). Age, DC fast-charge share, ambient temperature and depth of discharge are bounded stress adjustments, not validated on this certificate dataset."
+  },
+  "lab_benchmarks": [
+    {
+      "model": "XGBoost",
+      "evaluation": "leave_one_cell_out",
+      "rmse_soh": 7.2364,
+      "mae_soh": 4.948,
+      "r2": 0.4351,
+      "naive_baseline_rmse_soh": 9.9037,
+      "skill_vs_naive_pct": 26.9,
+      "meets_acceptance_gate": false
+    },
+    {
+      "model": "LightGBM",
+      "evaluation": "leave_one_cell_out",
+      "rmse_soh": 7.2403,
+      "mae_soh": 4.9702,
+      "r2": 0.4345,
+      "naive_baseline_rmse_soh": 9.9037,
+      "skill_vs_naive_pct": 26.9,
+      "meets_acceptance_gate": false
+    },
+    {
+      "model": "RandomForest",
+      "evaluation": "leave_one_cell_out",
+      "rmse_soh": 7.1859,
+      "mae_soh": 5.013,
+      "r2": 0.443,
+      "naive_baseline_rmse_soh": 9.9037,
+      "skill_vs_naive_pct": 27.4,
+      "meets_acceptance_gate": false
+    },
+    {
+      "model": "SVR_RBF",
+      "evaluation": "leave_one_cell_out",
+      "rmse_soh": 7.0399,
+      "mae_soh": 5.0046,
+      "r2": 0.4654,
+      "naive_baseline_rmse_soh": 9.9037,
+      "skill_vs_naive_pct": 28.9,
+      "meets_acceptance_gate": false
+    }
+  ],
+  "lab_cohort": {
+    "selection_rule": "starting capacity 1.5-2.2 Ah (standard ~2 Ah protocol); SoH = capacity / cell's own starting capacity, kept within 40-105%",
+    "cells_total": 34,
+    "cells_used": 22,
+    "rows_used": 1743,
+    "excluded_cells": [
+      "B0033",
+      "B0038",
+      "B0040",
+      "B0041",
+      "B0045",
+      "B0049",
+      "B0051",
+      "B0052",
+      "B0053",
+      "B0054",
+      "B0055",
+      "B0056"
+    ],
+    "temperatures_c": [
+      4.0,
+      22.0,
+      24.0,
+      43.0,
+      44.0
+    ]
+  },
+  "lab_eis_ablation": {
+    "model": "SVR_RBF",
+    "rmse_without_eis": 7.04,
+    "rmse_with_eis": 10.902
+  }
+}

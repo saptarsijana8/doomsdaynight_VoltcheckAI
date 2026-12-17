@@ -1,0 +1,66 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: voltcheck-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${SQL_USER:-voltcheck}
+      POSTGRES_PASSWORD: ${SQL_PASSWORD:?Set SQL_PASSWORD in .env}
+      POSTGRES_DB: ${SQL_DB_NAME:-voltcheck_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - voltcheck_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${SQL_USER:-voltcheck} -d ${SQL_DB_NAME:-voltcheck_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ml-service:
+    build:
+      context: ./ml-service
+      dockerfile: Dockerfile
+    container_name: voltcheck-ml
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./ml-service/data:/app/data:ro
+      - ./ml-service/artifacts:/app/artifacts
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: voltcheck-web
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ml-service:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      SQL_HOST: postgres
+      SQL_USER: ${SQL_USER:-voltcheck}
+      SQL_PASSWORD: ${SQL_PASSWORD:?Set SQL_PASSWORD in .env}
+      SQL_ADMIN_USER: ${SQL_USER:-voltcheck}
+      SQL_ADMIN_PASSWORD: ${SQL_PASSWORD:?Set SQL_PASSWORD in .env}
+      SQL_DB_NAME: ${SQL_DB_NAME:-voltcheck_db}
+      ML_SERVICE_URL: http://ml-service:8000
+      OPEN_CHARGE_MAP_API_KEY: ${OPEN_CHARGE_MAP_API_KEY:-}
+    volumes:
+      - ./ml-service/data:/app/ml-service/data:ro
+      - ./ml-service/artifacts:/app/ml-service/artifacts:ro
+    command: ["sh", "-c", "npx drizzle-kit push --config=src/db/drizzle.config.ts --force && npx tsx server.ts"]
+    ports:
+      - "3000:3000"
+
+volumes:
+  voltcheck_pgdata:

@@ -1,0 +1,6 @@
+{
+  "name": "VoltCheck AI",
+  "description": "Used EV Battery Health & Real-World Range Estimator with ML State of Health inference, TreeSHAP explainability, and Physics-ML range simulation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
