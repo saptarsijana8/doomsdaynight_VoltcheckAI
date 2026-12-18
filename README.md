@@ -138,7 +138,6 @@ The Python tests cover the ML endpoints, model loading, monotonicity, range beha
 
 - [`VoltCheck_AI_Proposal_Revised.pdf`](VoltCheck_AI_Proposal_Revised.pdf) — revised 8-page proposal with real numbers and screenshots
 - [`VALIDATION_REPORT.md`](VALIDATION_REPORT.md) — real benchmark numbers, method, limits
-- [`VALIDATION_REPORT.md`](VALIDATION_REPORT.md) — real benchmark numbers, method, limits
 - [`DATA_SOURCES.md`](DATA_SOURCES.md) — dataset sources, licences, attribution
 - [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) — 2–3 minute judge demo and talking points
 - [`ml-service/README.md`](ml-service/README.md) — model training and serving details

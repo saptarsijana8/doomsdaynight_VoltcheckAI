@@ -69,6 +69,7 @@ export default function App() {
   const [comparisonData, setComparisonData] = useState<ComparisonResponse | null>(null);
 
   useEffect(() => {
+    if (!auth) return;
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       setUser(fbUser);
     });

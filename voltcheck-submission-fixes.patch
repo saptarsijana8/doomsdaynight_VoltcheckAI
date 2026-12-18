@@ -1,0 +1,249 @@
+diff --git a/DEMO_SCRIPT.md b/DEMO_SCRIPT.md
+new file mode 100644
+index 0000000..ba6c497
+--- /dev/null
++++ b/DEMO_SCRIPT.md
+@@ -0,0 +1,63 @@
++# VoltCheck AI — 2–3 Minute Judge Demo Script
++
++**Before the demo:** start FastAPI on port 8000 and the web app on port 3000.
++
++```bash
++# terminal 1
++cd ml-service && uvicorn app:app --host 127.0.0.1 --port 8000
++# terminal 2 (repo root)
++ML_SERVICE_URL=http://127.0.0.1:8000 npm run dev
++```
++
++Open http://localhost:3000. The app auto-runs the first preset, so the cockpit is populated on load. PostgreSQL is optional for the preview; sign-in, history and compare need PostgreSQL.
++
++---
++
++## Script
++
++### 0:00–0:25 — Problem
++> "Used-EV buyers cannot easily tell how much battery health is left. Dashboard range is optimistic, and a replacement pack is expensive. VoltCheck gives a fast, honest first estimate and a real-world range check."
++
++### 0:25–1:05 — Read the default vehicle
++1. The app auto-loads the **2020 Nissan LEAF SL Plus** with the heavy-CHAdeMO, warm-climate archetype (105,000 km, 62 months, 64% DC fast charging, 30.5°C, 82% depth of discharge).
++2. Point to the result: **85.0% estimated SoH**, **52.7 kWh usable**, **327 projected cycles to 70%**, **Negotiate** verdict with a **$2,100** reserve, and the drivers: mileage/model aging (74%), ambient heat (14%), DC fast charging (8%).
++3. Read the amber **Estimate notice**: it is an estimate, not a capacity measurement; typical error is about ±2.8% SoH.
++
++### 1:05–1:35 — Healthy comparison
++1. Choose **2021 Tesla Model 3 (75 kWh)** from the Quick Preset dropdown and click **Run Evaluation**.
++2. Point to the result: about **91.6% estimated SoH**, **68.7 kWh usable**, **412 projected cycles to 70%**, **Buy** verdict, and the driver breakdown.
++3. Say: "The base comes from real certificates. Age, DC share, heat and depth of discharge are bounded stress adjustments. We show both parts clearly."
++
++### 1:35–2:00 — Range simulator
++1. In the Range Simulator, click **City Commute 21°C**, then **Sub-Zero Winter -7°C**.
++2. Point to the drop in range and the temperature / HVAC / speed penalties.
++3. Say: "This part is a transparent physics model, not a learned black box."
++
++### 2:00–2:30 — Real validation
++1. Click **Model Benchmark** in the top bar.
++2. Show the real pack table: **3,022 cars, 95 models**, served LightGBM **RMSE 2.78 pp, MAE 1.83 pp, R² 0.44, 25% better than a naive mean**.
++3. Point out the **unseen-model check** (RMSE 3.38) and the **original stretch target marked NOT MET**.
++4. Say: "The proposal originally asked for RMSE under 1.5 and R² above 0.94. We did not hit that. We kept the target visible, added a realistic field gate declared up front, and report the stricter unseen-model number too."
++
++### 2:30–2:50 — OBD and report
++1. Click **Load 1-Click Sample OBD-II Log** (if present) or drop a CSV; show parsed cycles/temperature and dropped spikes; apply to form.
++2. Click **Export Report** to show the printable inspection sheet with the estimate notice, driver table and range scenarios.
++
++### Closing line
++> "VoltCheck is a working full-stack prototype with a real-data model, honest limits, a range simulator and a buyer report. Next step: collect per-car age, DC share and climate labels so the stress adjustments can be validated too."
++
++---
++
++## Likely Judge Questions
++
++**Q: Is the model trained on real data?**  
++Yes. The serving base model is trained on 3,022 real used-EV battery certificates. NASA lab cells are a separate check.
++
++**Q: Why is R² 0.44 and not 0.94?**  
++Most used cars in the certificate data are 90–100% SoH, so the spread is narrow. The original target was too optimistic for mileage-only prediction. RMSE 2.78 pp and MAE 1.83 pp are the useful numbers. The unseen-model RMSE is 3.38 pp.
++
++**Q: Are the stress adjustments validated?**  
++No. The certificate dataset does not publish age, DC share, climate or depth of discharge per car. Those adjustments are bounded and transparent. We state this in the app and report.
++
++**Q: Is this a replacement for a battery test?**  
++No. It is a screening estimate. A verified purchase decision should use a live BMS/OBD reading or a physical battery test.
+diff --git a/Dockerfile b/Dockerfile
+index 4936f6a..c39d3c8 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -1,9 +1,28 @@
+ FROM node:22-slim
+ WORKDIR /app
+-COPY package.json bun.lock* ./
++COPY package.json package-lock.json* bun.lock* ./
+ RUN npm install --no-audit --no-fund
+ COPY . .
++
++# Vite embeds VITE_* values into the browser bundle at build time, so they must be
++# passed as build args (docker-compose.yml does this from .env). Empty is fine:
++# Google sign-in is then disabled and the rest of the app still works.
++ARG VITE_FIREBASE_PROJECT_ID=""
++ARG VITE_FIREBASE_APP_ID=""
++ARG VITE_FIREBASE_API_KEY=""
++ARG VITE_FIREBASE_AUTH_DOMAIN=""
++ARG VITE_FIREBASE_STORAGE_BUCKET=""
++ARG VITE_FIREBASE_MESSAGING_SENDER_ID=""
++ARG VITE_FIREBASE_MEASUREMENT_ID=""
++ENV VITE_FIREBASE_PROJECT_ID=$VITE_FIREBASE_PROJECT_ID \
++    VITE_FIREBASE_APP_ID=$VITE_FIREBASE_APP_ID \
++    VITE_FIREBASE_API_KEY=$VITE_FIREBASE_API_KEY \
++    VITE_FIREBASE_AUTH_DOMAIN=$VITE_FIREBASE_AUTH_DOMAIN \
++    VITE_FIREBASE_STORAGE_BUCKET=$VITE_FIREBASE_STORAGE_BUCKET \
++    VITE_FIREBASE_MESSAGING_SENDER_ID=$VITE_FIREBASE_MESSAGING_SENDER_ID \
++    VITE_FIREBASE_MEASUREMENT_ID=$VITE_FIREBASE_MEASUREMENT_ID
+ RUN npm run build
++
+ ENV NODE_ENV=production
+ EXPOSE 3000
+ CMD ["sh", "-c", "npx drizzle-kit push --config=src/db/drizzle.config.ts --force && npx tsx server.ts"]
+diff --git a/README.md b/README.md
+index 499af7c..7e38a3c 100644
+--- a/README.md
++++ b/README.md
+@@ -138,7 +138,6 @@ The Python tests cover the ML endpoints, model loading, monotonicity, range beha
+ 
+ - [`VoltCheck_AI_Proposal_Revised.pdf`](VoltCheck_AI_Proposal_Revised.pdf) — revised 8-page proposal with real numbers and screenshots
+ - [`VALIDATION_REPORT.md`](VALIDATION_REPORT.md) — real benchmark numbers, method, limits
+-- [`VALIDATION_REPORT.md`](VALIDATION_REPORT.md) — real benchmark numbers, method, limits
+ - [`DATA_SOURCES.md`](DATA_SOURCES.md) — dataset sources, licences, attribution
+ - [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md) — 2–3 minute judge demo and talking points
+ - [`ml-service/README.md`](ml-service/README.md) — model training and serving details
+diff --git a/SYSTEM_ARCHITECTURE.md b/SYSTEM_ARCHITECTURE.md
+index 304955e..9d4600e 100644
+--- a/SYSTEM_ARCHITECTURE.md
++++ b/SYSTEM_ARCHITECTURE.md
+@@ -95,7 +95,7 @@ Range = usable_kWh * 1000
+ - Parameterized SQL through `pg` and Drizzle.
+ - Secrets stay server-side in environment variables.
+ - External calls and ML calls use timeouts and graceful fallback.
+-- `firebase-applet-config.json` contains public Firebase client config only, not server secrets.
++- Firebase client config comes from `VITE_FIREBASE_*` environment variables (public web config only, not server secrets). If they are unset, sign-in is disabled and the rest of the app still loads.
+ 
+ ---
+ 
+diff --git a/docker-compose.yml b/docker-compose.yml
+index acdb327..a1970de 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -38,6 +38,14 @@ services:
+     build:
+       context: .
+       dockerfile: Dockerfile
++      args:
++        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
++        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
++        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
++        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
++        VITE_FIREBASE_STORAGE_BUCKET: ${VITE_FIREBASE_STORAGE_BUCKET:-}
++        VITE_FIREBASE_MESSAGING_SENDER_ID: ${VITE_FIREBASE_MESSAGING_SENDER_ID:-}
++        VITE_FIREBASE_MEASUREMENT_ID: ${VITE_FIREBASE_MEASUREMENT_ID:-}
+     container_name: voltcheck-web
+     restart: unless-stopped
+     depends_on:
+diff --git a/package-lock.json b/package-lock.json
+index 81678e3..df49527 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -1,11 +1,11 @@
+ {
+-  "name": "react-example",
++  "name": "voltcheck-ai",
+   "version": "0.0.0",
+   "lockfileVersion": 3,
+   "requires": true,
+   "packages": {
+     "": {
+-      "name": "react-example",
++      "name": "voltcheck-ai",
+       "version": "0.0.0",
+       "dependencies": {
+         "@google/genai": "^2.4.0",
+diff --git a/package.json b/package.json
+index b859072..b7c79d6 100644
+--- a/package.json
++++ b/package.json
+@@ -1,5 +1,5 @@
+ {
+-  "name": "react-example",
++  "name": "voltcheck-ai",
+   "private": true,
+   "version": "0.0.0",
+   "type": "module",
+diff --git a/src/App.tsx b/src/App.tsx
+index 44aca20..d41176f 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -69,6 +69,7 @@ export default function App() {
+   const [comparisonData, setComparisonData] = useState<ComparisonResponse | null>(null);
+ 
+   useEffect(() => {
++    if (!auth) return;
+     const unsub = onAuthStateChanged(auth, (fbUser) => {
+       setUser(fbUser);
+     });
+diff --git a/src/lib/firebase.ts b/src/lib/firebase.ts
+index 7966e45..af682bc 100644
+--- a/src/lib/firebase.ts
++++ b/src/lib/firebase.ts
+@@ -1,5 +1,5 @@
+ import { getApp, getApps, initializeApp } from 'firebase/app';
+-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
++import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, type Auth } from 'firebase/auth';
+ 
+ const firebaseConfig = {
+   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
+@@ -11,15 +11,32 @@ const firebaseConfig = {
+   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
+ };
+ 
+-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+-export const auth = getAuth(app);
++// Firebase throws at load time if the API key is empty, which would blank the whole app.
++// When the VITE_FIREBASE_* values are not set, skip initialization: the dashboard, diagnosis,
++// range simulator and benchmark still work; only Google sign-in and saved history are off.
++export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
++
++export const auth: Auth | null = firebaseConfigured
++  ? getAuth(getApps().length ? getApp() : initializeApp(firebaseConfig))
++  : null;
++
+ export const googleAuthProvider = new GoogleAuthProvider();
+ googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
+ 
+-export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
+-export const logOut = () => signOut(auth);
++export const signInWithGoogle = () => {
++  if (!auth) {
++    return Promise.reject(
++      new Error('Google sign-in is not configured. Set the VITE_FIREBASE_* values in .env and rebuild.'),
++    );
++  }
++  return signInWithPopup(auth, googleAuthProvider);
++};
++export const logOut = () => (auth ? signOut(auth) : Promise.resolve());
+ 
+ export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
++  if (!auth) {
++    throw new Error('User must be signed in.');
++  }
+   await auth.authStateReady();
+   const user = auth.currentUser;
+   if (!user) {
+@@ -35,8 +52,10 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
+ }
+ 
+ export async function optionalAuthFetch(input: string, init: RequestInit = {}): Promise<Response> {
+-  await auth.authStateReady();
+-  const user = auth.currentUser;
++  if (auth) {
++    await auth.authStateReady();
++  }
++  const user = auth?.currentUser ?? null;
+   const headers = new Headers(init.headers);
+   if (user) {
+     const token = await user.getIdToken();

@@ -95,7 +95,7 @@ Range = usable_kWh * 1000
 - Parameterized SQL through `pg` and Drizzle.
 - Secrets stay server-side in environment variables.
 - External calls and ML calls use timeouts and graceful fallback.
-- `firebase-applet-config.json` contains public Firebase client config only, not server secrets.
+- Firebase client config comes from `VITE_FIREBASE_*` environment variables (public web config only, not server secrets). If they are unset, sign-in is disabled and the rest of the app still loads.
 
 ---
 

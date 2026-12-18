@@ -1,5 +1,5 @@
 import { getApp, getApps, initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, type Auth } from 'firebase/auth';
 
 const firebaseConfig = {
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
@@ -11,15 +11,32 @@ const firebaseConfig = {
   measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
 };
 
-const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+// Firebase throws at load time if the API key is empty, which would blank the whole app.
+// When the VITE_FIREBASE_* values are not set, skip initialization: the dashboard, diagnosis,
+// range simulator and benchmark still work; only Google sign-in and saved history are off.
+export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
+
+export const auth: Auth | null = firebaseConfigured
+  ? getAuth(getApps().length ? getApp() : initializeApp(firebaseConfig))
+  : null;
+
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
-export const logOut = () => signOut(auth);
+export const signInWithGoogle = () => {
+  if (!auth) {
+    return Promise.reject(
+      new Error('Google sign-in is not configured. Set the VITE_FIREBASE_* values in .env and rebuild.'),
+    );
+  }
+  return signInWithPopup(auth, googleAuthProvider);
+};
+export const logOut = () => (auth ? signOut(auth) : Promise.resolve());
 
 export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  if (!auth) {
+    throw new Error('User must be signed in.');
+  }
   await auth.authStateReady();
   const user = auth.currentUser;
   if (!user) {
@@ -35,8 +52,10 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
 }
 
 export async function optionalAuthFetch(input: string, init: RequestInit = {}): Promise<Response> {
-  await auth.authStateReady();
-  const user = auth.currentUser;
+  if (auth) {
+    await auth.authStateReady();
+  }
+  const user = auth?.currentUser ?? null;
   const headers = new Headers(init.headers);
   if (user) {
     const token = await user.getIdToken();
