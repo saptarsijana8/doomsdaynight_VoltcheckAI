@@ -19,6 +19,7 @@ import {
   recordObdUpload,
   saveRangeSimulationSnapshot,
 } from './src/db/repository.ts';
+import { isDbAvailable, probeDbConnection } from './src/db/index.ts';
 import { DEFAULT_EV_PRESETS, ensurePresetProfilesSeeded } from './src/db/seed.ts';
 import { optionalAuth, requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import { fetchChargingGridContext, fetchLocationWeatherContext } from './src/server/externalContext.ts';
@@ -607,6 +608,10 @@ app.get('/api/ml/benchmark', async (_req: Request, res: Response) => {
 
 // Preset EV reference profiles (with static fallback when PostgreSQL is offline)
 app.get('/api/presets', async (_req: Request, res: Response) => {
+  if (!isDbAvailable()) {
+    res.json({ presets: FALLBACK_PRESETS.map((p) => mapPresetProfile(p)), source: 'static_fallback' });
+    return;
+  }
   try {
     const profiles = await listPresetProfiles();
     res.json({ presets: profiles.map((p) => mapPresetProfile(p)) });
@@ -767,10 +772,12 @@ app.post('/api/evaluate-preview', async (req: Request, res: Response) => {
   try {
     let preset = null;
     if (input.vehicle_profile_id) {
-      try {
-        preset = await getPresetProfileById(input.vehicle_profile_id);
-      } catch {
-        preset = null;
+      if (isDbAvailable()) {
+        try {
+          preset = await getPresetProfileById(input.vehicle_profile_id);
+        } catch {
+          preset = null;
+        }
       }
       if (!preset) {
         preset = FALLBACK_PRESETS.find((p) => p.id === input.vehicle_profile_id) ?? null;
@@ -1298,13 +1305,18 @@ app.use((err: unknown, _req: Request, res: Response, next: NextFunction) => {
 
 // Vite / Static Frontend Mounting
 async function startServer() {
-  try {
-    await ensurePresetProfilesSeeded();
-  } catch (err) {
-    console.warn(
-      'Skipping automatic preset seed (ensure PostgreSQL is running and schema is pushed):',
-      err instanceof Error ? err.message : err,
-    );
+  const dbReady = await probeDbConnection();
+  if (dbReady) {
+    try {
+      await ensurePresetProfilesSeeded();
+    } catch (err) {
+      console.warn(
+        'Skipping automatic preset seed (ensure PostgreSQL is running and schema is pushed):',
+        err instanceof Error ? err.message : err,
+      );
+    }
+  } else {
+    console.log('VoltCheck AI: PostgreSQL unavailable — running with static preset fallbacks.');
   }
 
   const httpServer = http.createServer(app);

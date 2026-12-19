@@ -5,6 +5,7 @@ import type { ComparisonResponse, EvaluationHistoryItem, VerdictType } from '../
 interface HistoryAndCompareProps {
   mode: 'history' | 'compare';
   isSignedIn: boolean;
+  isLocalMode?: boolean;
   onSignIn: () => void;
   items: EvaluationHistoryItem[];
   isLoading: boolean;
@@ -50,6 +51,7 @@ export function VerdictInline({ verdict }: { verdict: VerdictType }) {
 export function HistoryAndCompare({
   mode,
   isSignedIn,
+  isLocalMode = false,
   onSignIn,
   items,
   isLoading,
@@ -68,7 +70,7 @@ export function HistoryAndCompare({
 }: HistoryAndCompareProps) {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  if (!isSignedIn) {
+  if (!isSignedIn && !isLocalMode) {
     return (
       <div className="mx-auto max-w-2xl rounded-xl border border-[#1E293B] bg-[#111827] p-8 text-center">
         <h2 className="font-display text-xl font-semibold text-slate-50">
@@ -243,7 +245,9 @@ export function HistoryAndCompare({
             Saved Evaluation Ledger
           </h2>
           <p className="mt-1 text-xs text-slate-400">
-            Select 2–3 evaluations to compare side by side or open any inspection for PDF export
+            {isLocalMode
+              ? 'Stored locally in this browser · Select 2–3 evaluations to compare side by side or open for PDF export'
+              : 'Select 2–3 evaluations to compare side by side or open any inspection for PDF export'}
           </p>
         </div>
 

@@ -19,7 +19,15 @@ import { RangeSimulator } from './components/RangeSimulator';
 import { ShapDriversPanel } from './components/ShapDriversPanel';
 import { SohArcGauge } from './components/SohArcGauge';
 import { TopBar } from './components/TopBar';
-import { auth, authFetch, logOut, signInWithGoogle } from './lib/firebase';
+import { auth, authFetch, firebaseConfigured, logOut, signInWithGoogle } from './lib/firebase';
+import {
+  buildLocalComparison,
+  deleteLocalEvaluation,
+  filterLocalHistoryItems,
+  getLocalEvaluationById,
+  loadLocalEvaluations,
+  saveLocalEvaluation,
+} from './lib/localHistory';
 import type {
   ActiveTab,
   ComparisonResponse,
@@ -67,6 +75,7 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCompareIds, setSelectedCompareIds] = useState<string[]>([]);
   const [comparisonData, setComparisonData] = useState<ComparisonResponse | null>(null);
+  const useLocalHistory = !firebaseConfigured;
 
   useEffect(() => {
     if (!auth) return;
@@ -117,7 +126,16 @@ export default function App() {
                 }),
               });
               if (previewRes.ok && mounted) {
-                setReport((await previewRes.json()) as EvaluationReport);
+                const initialReport = (await previewRes.json()) as EvaluationReport;
+                if (useLocalHistory) {
+                  const saved = saveLocalEvaluation(initialReport);
+                  setReport(saved);
+                  setHistoryItems(
+                    filterLocalHistoryItems(loadLocalEvaluations(), 'All', ''),
+                  );
+                } else {
+                  setReport(initialReport);
+                }
               }
             }
           }
@@ -133,6 +151,12 @@ export default function App() {
   }, []);
 
   const loadHistory = useCallback(async () => {
+    if (useLocalHistory) {
+      setHistoryItems(
+        filterLocalHistoryItems(loadLocalEvaluations(), verdictFilter, searchQuery),
+      );
+      return;
+    }
     if (!user) return;
     setIsHistoryLoading(true);
     try {
@@ -149,13 +173,13 @@ export default function App() {
     } finally {
       setIsHistoryLoading(false);
     }
-  }, [user, verdictFilter, searchQuery]);
+  }, [useLocalHistory, user, verdictFilter, searchQuery]);
 
   useEffect(() => {
-    if (user && (activeTab === 'history' || activeTab === 'compare')) {
+    if ((useLocalHistory || user) && (activeTab === 'history' || activeTab === 'compare')) {
       loadHistory();
     }
-  }, [user, activeTab, loadHistory]);
+  }, [useLocalHistory, user, activeTab, loadHistory]);
 
   const runEvaluation = async (persistIfSignedIn = true, overrideDraft?: TelemetryDraft) => {
     const activeDraft = overrideDraft ?? draft;
@@ -197,9 +221,18 @@ export default function App() {
       if (!res.ok) {
         throw new Error(data?.error?.message ?? 'Evaluation failed.');
       }
-      setReport(data as EvaluationReport);
-      if (user && persistIfSignedIn) {
-        loadHistory();
+      const evalReport = data as EvaluationReport;
+      if (useLocalHistory) {
+        const saved = saveLocalEvaluation(evalReport);
+        setReport(saved);
+        setHistoryItems(
+          filterLocalHistoryItems(loadLocalEvaluations(), verdictFilter, searchQuery),
+        );
+      } else {
+        setReport(evalReport);
+        if (user && persistIfSignedIn) {
+          loadHistory();
+        }
       }
     } catch (err) {
       setEvalError(err instanceof Error ? err.message : 'Unable to evaluate battery.');
@@ -259,6 +292,17 @@ export default function App() {
   };
 
   const handleOpenSavedReport = async (id: string, printAfter = false) => {
+    if (useLocalHistory) {
+      const loaded = getLocalEvaluationById(id);
+      if (loaded) {
+        setReport(loaded);
+        setActiveTab('diagnostics');
+        if (printAfter) {
+          setTimeout(() => window.print(), 250);
+        }
+      }
+      return;
+    }
     if (!user) return;
     try {
       const res = await authFetch(`/api/evaluations/${id}`);
@@ -276,6 +320,15 @@ export default function App() {
   };
 
   const handleDeleteSavedReport = async (id: string) => {
+    if (useLocalHistory) {
+      const remaining = deleteLocalEvaluation(id);
+      setHistoryItems(filterLocalHistoryItems(remaining, verdictFilter, searchQuery));
+      setSelectedCompareIds((prev) => prev.filter((cid) => cid !== id));
+      setComparisonData((prev) =>
+        prev && prev.vehicles.some((v) => v.id === id) ? null : prev,
+      );
+      return;
+    }
     if (!user) return;
     try {
       const res = await authFetch(`/api/evaluations/${id}`, { method: 'DELETE' });
@@ -292,8 +345,19 @@ export default function App() {
   };
 
   const handleRunCompare = async () => {
-    if (!user || selectedCompareIds.length < 2) return;
+    if (selectedCompareIds.length < 2) return;
     setEvalError(null);
+    if (useLocalHistory) {
+      const cmp = buildLocalComparison(loadLocalEvaluations(), selectedCompareIds);
+      if (cmp) {
+        setComparisonData(cmp);
+        setActiveTab('compare');
+      } else {
+        setEvalError('Select 2 or 3 saved evaluations to compare.');
+      }
+      return;
+    }
+    if (!user) return;
     try {
       const res = await authFetch(
         `/api/evaluations/compare?ids=${encodeURIComponent(selectedCompareIds.join(','))}`,
@@ -415,10 +479,12 @@ export default function App() {
             {report?.persisted && (
               <span className="inline-flex items-center gap-1.5 text-emerald-400 font-medium">
                 <BookmarkCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Saved in History</span>
+                <span>{useLocalHistory ? 'Saved Locally' : 'Saved in History'}</span>
               </span>
             )}
-            {user ? (
+            {useLocalHistory ? (
+              <span className="text-slate-400">Local Demo Mode</span>
+            ) : user ? (
               <div className="flex items-center gap-2.5 text-slate-300">
                 <span>{user.email}</span>
                 <button
@@ -477,6 +543,7 @@ export default function App() {
           <HistoryAndCompare
             mode={activeTab}
             isSignedIn={Boolean(user)}
+            isLocalMode={useLocalHistory}
             onSignIn={handleSignIn}
             items={historyItems}
             isLoading={isHistoryLoading}

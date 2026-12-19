@@ -1,5 +1,5 @@
 import { and, eq, gt } from 'drizzle-orm';
-import { db } from '../db/index.ts';
+import { db, isDbAvailable } from '../db/index.ts';
 import { externalContextSnapshots } from '../db/schema.ts';
 import type { ChargingContextJson, WeatherContextJson } from '../db/schema.ts';
 
@@ -26,23 +26,25 @@ export async function fetchLocationWeatherContext(
   const lonB = bucketCoord(longitude);
   const cacheKey = `weather:${latB}:${lonB}`;
 
-  try {
-    const cached = await db
-      .select()
-      .from(externalContextSnapshots)
-      .where(
-        and(
-          eq(externalContextSnapshots.cacheKey, cacheKey),
-          gt(externalContextSnapshots.expiresAt, new Date()),
-        ),
-      )
-      .limit(1);
+  if (isDbAvailable()) {
+    try {
+      const cached = await db
+        .select()
+        .from(externalContextSnapshots)
+        .where(
+          and(
+            eq(externalContextSnapshots.cacheKey, cacheKey),
+            gt(externalContextSnapshots.expiresAt, new Date()),
+          ),
+        )
+        .limit(1);
 
-    if (cached.length > 0) {
-      return cached[0].payload as unknown as WeatherContextJson;
+      if (cached.length > 0) {
+        return cached[0].payload as unknown as WeatherContextJson;
+      }
+    } catch (err) {
+      console.warn('Weather cache lookup skipped:', err);
     }
-  } catch (err) {
-    console.warn('Weather cache lookup skipped:', err);
   }
 
   try {
@@ -95,29 +97,31 @@ export async function fetchLocationWeatherContext(
       annual_days_above_30c: hotDays,
     };
 
-    try {
-      const expiresAt = new Date(Date.now() + 6 * 60 * 60 * 1000);
-      await db
-        .insert(externalContextSnapshots)
-        .values({
-          cacheKey,
-          provider: 'open_meteo',
-          latBucket: latB,
-          lonBucket: lonB,
-          radiusKm: 25,
-          payload: result as unknown as Record<string, unknown>,
-          expiresAt,
-        })
-        .onConflictDoUpdate({
-          target: externalContextSnapshots.cacheKey,
-          set: {
+    if (isDbAvailable()) {
+      try {
+        const expiresAt = new Date(Date.now() + 6 * 60 * 60 * 1000);
+        await db
+          .insert(externalContextSnapshots)
+          .values({
+            cacheKey,
+            provider: 'open_meteo',
+            latBucket: latB,
+            lonBucket: lonB,
+            radiusKm: 25,
             payload: result as unknown as Record<string, unknown>,
-            fetchedAt: new Date(),
             expiresAt,
-          },
-        });
-    } catch {
-      // Cache persistence is best-effort
+          })
+          .onConflictDoUpdate({
+            target: externalContextSnapshots.cacheKey,
+            set: {
+              payload: result as unknown as Record<string, unknown>,
+              fetchedAt: new Date(),
+              expiresAt,
+            },
+          });
+      } catch {
+        // Cache persistence is best-effort
+      }
     }
 
     return result;
@@ -141,23 +145,25 @@ export async function fetchChargingGridContext(
   const lonB = bucketCoord(longitude);
   const cacheKey = `ocm:${latB}:${lonB}:${radiusKm}`;
 
-  try {
-    const cached = await db
-      .select()
-      .from(externalContextSnapshots)
-      .where(
-        and(
-          eq(externalContextSnapshots.cacheKey, cacheKey),
-          gt(externalContextSnapshots.expiresAt, new Date()),
-        ),
-      )
-      .limit(1);
+  if (isDbAvailable()) {
+    try {
+      const cached = await db
+        .select()
+        .from(externalContextSnapshots)
+        .where(
+          and(
+            eq(externalContextSnapshots.cacheKey, cacheKey),
+            gt(externalContextSnapshots.expiresAt, new Date()),
+          ),
+        )
+        .limit(1);
 
-    if (cached.length > 0) {
-      return cached[0].payload as unknown as ChargingContextJson;
+      if (cached.length > 0) {
+        return cached[0].payload as unknown as ChargingContextJson;
+      }
+    } catch {
+      // Proceed to fetch
     }
-  } catch {
-    // Proceed to fetch
   }
 
   const apiKey = process.env['OPEN_CHARGE_MAP_API_KEY']?.trim();
@@ -211,29 +217,31 @@ export async function fetchChargingGridContext(
       readiness_level: readiness,
     };
 
-    try {
-      const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-      await db
-        .insert(externalContextSnapshots)
-        .values({
-          cacheKey,
-          provider: 'open_charge_map',
-          latBucket: latB,
-          lonBucket: lonB,
-          radiusKm,
-          payload: result as unknown as Record<string, unknown>,
-          expiresAt,
-        })
-        .onConflictDoUpdate({
-          target: externalContextSnapshots.cacheKey,
-          set: {
+    if (isDbAvailable()) {
+      try {
+        const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+        await db
+          .insert(externalContextSnapshots)
+          .values({
+            cacheKey,
+            provider: 'open_charge_map',
+            latBucket: latB,
+            lonBucket: lonB,
+            radiusKm,
             payload: result as unknown as Record<string, unknown>,
-            fetchedAt: new Date(),
             expiresAt,
-          },
-        });
-    } catch {
-      // Cache persistence is best-effort
+          })
+          .onConflictDoUpdate({
+            target: externalContextSnapshots.cacheKey,
+            set: {
+              payload: result as unknown as Record<string, unknown>,
+              fetchedAt: new Date(),
+              expiresAt,
+            },
+          });
+      } catch {
+        // Cache persistence is best-effort
+      }
     }
 
     return result;
